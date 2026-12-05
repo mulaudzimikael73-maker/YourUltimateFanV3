@@ -1,4 +1,4 @@
-/* Lizzy Assistant 2.1 — existing Assistant modal enhancement; TESTR only.
+/* Lizzy Assistant 2.1 — existing Assistant modal enhancement.
    Scripted dialogue and real Mikael replies remain visibly distinct. */
 (()=>{'use strict';
 const API=window.LIZZY_TELEGRAM_WORKER_URL||'https://lizzyos-notifications.mulaudzimikael73.workers.dev/';
@@ -55,7 +55,7 @@ function decorate(w){modal=w;if(pollId)clearInterval(pollId);const main=w.queryS
  <details><summary>📖 Previous Assistant conversations</summary><p>Saved only in this browser. You can delete individual exchanges or the entire history.</p><div id="asHistory"></div><button type="button" id="asClearHistory">Delete all Assistant history</button></details>
  <p id="asComment" class="asComment"></p><p id="asNotice" class="asNotice" role="status"></p>`;
  main.insertBefore(section, main.querySelector('.v416QuestionGrid')||main.firstChild);
- if(window.GothamComms)window.GothamComms.mount(w.querySelector('#asGothamComms'),{surface:'assistant'});else w.querySelector('#asGothamComms').textContent='Gotham Communications is not installed. Check the Stage 2 website files.';
+ if(window.GothamComms)window.GothamComms.mount(w.querySelector('#asGothamComms'),{surface:'assistant'});else w.querySelector('#asGothamComms').textContent='Gotham Communications is temporarily unavailable.';
  w.querySelector('#asMode').addEventListener('change',e=>{activeMode=e.target.value;save(MODE,activeMode);notify('Personality updated to '+modes[activeMode]);});
  w.querySelector('#asAsk').onclick=askPresident;w.querySelector('#asRefresh').onclick=loadRequests;w.querySelector('#asUniversity').onclick=openUniversity;w.querySelector('#asLoadCourses').onclick=universityCourses;
  w.querySelector('#asLoadHints').onclick=hints;w.querySelector('#asGetHint').onclick=getHint;
