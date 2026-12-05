@@ -869,13 +869,13 @@ openMemoriesButton?.addEventListener("click", () => {
 
 // Mission Archive: preserve the original bowling case while adding the completed Eastgate report.
 function openMissionReport(id){
-    const target = String(id) === "002" ? "002" : "001";
+    const target = ["001","002","003"].includes(String(id)) ? String(id) : "001";
     document.querySelectorAll("#missionWindow [data-open-mission]").forEach(btn=>{
         const on=btn.dataset.openMission===target;
         btn.classList.toggle("isActive",on);
         btn.setAttribute("aria-pressed",String(on));
     });
-    ["001","002"].forEach(num=>{
+    ["001","002","003"].forEach(num=>{
         const view=document.getElementById("mission"+num+"View");
         if(!view)return;
         const on=num===target;
