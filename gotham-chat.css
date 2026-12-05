@@ -8,3 +8,5 @@
 @media(max-width:600px){.gc-toolbar{grid-template-columns:1fr}.gc-shell{padding:10px}.gc-messages{max-height:250px}.gc-actions button{min-width:90px}.gc-login form{display:block}}
 
 .gc-shell [data-gc-send] .gc-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gc-shell [data-gc-send] [data-gc-submit]{grid-column:1/-1}.gc-shell .gc-actions button{min-width:0;overflow-wrap:normal;word-break:normal}
+
+.gc-options{margin:10px 0;color:#abc6de;font-size:12px}.gc-options summary{cursor:pointer;text-align:right}.gc-activation{padding:12px;border:1px solid #456b91;border-radius:10px;margin:10px 0}.gc-activation p{font-size:12px;color:#c3d8e9}.gc-activation button{width:100%}.gc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.gc-shell [data-gc-send] .gc-actions{display:block}.gc-shell [data-gc-submit]{width:100%}.gc-shell [data-gc-send] textarea{min-height:54px}.gc-shell .gc-options .gc-actions button{font-size:12px}.gc-shell .gc-status:empty{display:none}
