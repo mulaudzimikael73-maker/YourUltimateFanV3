@@ -141,7 +141,8 @@ function saveEnt(s){write(ENT_KEY,s)}
 const MediaDB=(()=>{let dbp;function db(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{const r=indexedDB.open("lizzy-entertainment-test",1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("media"))r.result.createObjectStore("media")};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return dbp}return{async put(id,v){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("media","readwrite");t.objectStore("media").put(v,id);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},async get(id){const d=await db();return new Promise((res,rej)=>{const t=d.transaction("media","readonly"),r=t.objectStore("media").get(id);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}}})();
 function entertainment(){core.setAddress("https://mickyentertainment.lizzy");const s=entState(),cash=core.bankSpendable();const shop=Object.values(ENT_ITEMS).map(it=>`<article class="entCard"><div class="entIcon">${it.icon}</div><h3>${esc(it.name)}</h3><b>${esc(it.title)}</b><p>${esc(it.desc)}</p><div class="ticketTiers">${it.tiers.map(([name,price])=>`<button data-ent-buy="${it.type}" data-ent-tier="${esc(name)}" data-ent-price="${price}"><span>${esc(name)}</span><b>${price} MB</b></button>`).join("")}</div></article>`).join("");const lib=s.purchases.slice().reverse().map(p=>{const it=ENT_ITEMS[p.type]||{};return `<article class="libraryItem"><div class="entIcon">${it.icon||"🎟️"}</div><div><b>${esc(p.title)}</b><span>${esc(p.tier)} · ${fmt(p.price)} · ${new Date(p.boughtAt).toLocaleDateString("en-ZA")}</span><small>${p.status==="ready"?"✅ Ready to enjoy":"⏳ Purchased — waiting for Mikael to upload your content"}</small></div>${p.status==="ready"?`<button data-ent-play="${esc(p.id)}">${p.mediaType==="audio"?"Listen":"Watch"}</button>`:""}</article>`}).join("")||'<div class="marketEmpty">Your Entertainment folder is empty. Buy a ticket or exclusive song above.</div>';
  $("browserPage").innerHTML=`<div class="entSite"><header class="entHero"><div><small>THE INTERNET • ENTERTAINMENT</small><h1>Micky Entertainment</h1><p>Buy access now. Once Mikael uploads the performance, it appears in your Entertainment folder.</p></div><strong>${fmt(cash)}<small>Spendable MB</small></strong></header><div class="entGrid">${shop}</div><section class="entLibrary"><div class="entLibraryHead"><div><small>MY FOLDER</small><h2>🎟️ Entertainment</h2></div><span>${s.purchases.length} purchase${s.purchases.length===1?"":"s"}</span></div>${lib}</section></div>`;}
-function purchaseEntertainment(type,tier,price){const it=ENT_ITEMS[type],amount=Number(price);if(!it||!it.tiers.some(x=>x[0]===tier&&x[1]===amount))return;if(!core.bankSpend(amount,`${it.name} · ${tier}`,"entertainment-ticket")){alert(`Not enough MB. This ticket costs ${fmt(amount)}.`);return}const s=entState(),p={id:`ticket-${type}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`,type,title:it.title,tier,price:amount,boughtAt:Date.now(),status:"waiting",mediaType:it.media};s.purchases.push(p);saveEnt(s);entertainment();pushSnapshot();}
+let lastEntertainmentPurchase={key:"",at:0};
+function purchaseEntertainment(type,tier,price){const it=ENT_ITEMS[type],amount=Number(price);if(!it||!it.tiers.some(x=>x[0]===tier&&x[1]===amount))return;const key=type+"|"+tier;if(lastEntertainmentPurchase.key===key&&Date.now()-lastEntertainmentPurchase.at<800)return;lastEntertainmentPurchase={key,at:Date.now()};if(!core.bankSpend(amount,`${it.name} · ${tier}`,"entertainment-ticket")){alert(`Not enough MB. This ticket costs ${fmt(amount)}.`);return}const s=entState(),p={id:`ticket-${type}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`,type,title:it.title,tier,price:amount,boughtAt:Date.now(),status:"waiting",mediaType:it.media,alertProtocol:"ent-receipt-v2",walletRemaining:core.bankSpendable(),ledgerId:core.bankLedger?.()[0]?.id||null};s.purchases.push(p);saveEnt(s);entertainment();pushSnapshot();}
 async function entertainmentObjectURL(media){
  if(!media?.data)return null;
  try{
@@ -195,28 +196,39 @@ async function applyDelivery(c){
  return true;
 }
 const purchaseAttempts=new Map();
+let receiptCapability=false,capabilityCheckedAt=0;
+async function checkReceiptCapability(){
+ if(receiptCapability)return true;
+ if(capabilityCheckedAt&&Date.now()-capabilityCheckedAt<300000)return false;
+ capabilityCheckedAt=Date.now();
+ try{const url=new URL(WORKER);url.searchParams.set("action","world_ent_receipt_health");const r=await fetch(url,{cache:"no-store"});const d=await r.json();receiptCapability=r.ok&&d.protocol==="ent-receipt-v2";}catch{}
+ return receiptCapability;
+}
 let purchaseSyncRunning=false;
 async function syncEntertainmentPurchases(){
  if(purchaseSyncRunning)return;
  purchaseSyncRunning=true;
  try{
+  if(!await checkReceiptCapability())return;
+  let batch=0;
   for(const p of entState().purchases){
-   if(p.remoteTicketSaved&&p.remoteTelegramNotified)continue;
-   const attempted=Number(purchaseAttempts.get(p.id)||0);
-   if(attempted&&Date.now()-attempted<45000)continue;
-   purchaseAttempts.set(p.id,Date.now());
+   if(p.remoteReceiptTerminal||p.remoteTicketSaved&&p.remoteTelegramNotified)continue;
+   const attempted=purchaseAttempts.get(p.id)||{count:0,at:0};
+   if(attempted.count>=3||attempted.at&&Date.now()-attempted.at<300000)continue;
+   if(batch>=3)break;
+   batch++;purchaseAttempts.set(p.id,{count:attempted.count+1,at:Date.now()});
    try{
-    const answer=await worldApi('world_ent_purchase',{purchase:p});
+    const answer=await worldApi('world_ent_purchase',{protocol:'ent-receipt-v2',purchase:p});
     if(answer?.stored){
      const fresh=entState(),row=fresh.purchases.find(x=>x.id===p.id);
-     if(row){row.remoteTicketSaved=true;if(answer.notified)row.remoteTelegramNotified=true;saveEnt(fresh)}
+     if(row){row.remoteTicketSaved=true;if(answer.notified)row.remoteTelegramNotified=true;if(answer.terminal){row.remoteReceiptTerminal=true;row.remoteDelivery=answer.delivery||"recorded"}saveEnt(fresh)}
     }
     if(!answer?.notified&&answer?.telegramError)console.warn('Entertainment Telegram alert pending:',answer.telegramError);
    }catch(e){console.warn('Entertainment ticket syncing will retry:',e?.message||e)}
   }
  }finally{purchaseSyncRunning=false}
 }
-async function pushSnapshot(){await syncEntertainmentPurchases();try{const s=marketTick(),e=entState();await worldApi("world_snapshot_put",{snapshot:{at:Date.now(),cash:core.bankSpendable(),stocks:STOCKS.map(st=>({ticker:st.ticker,name:st.name,price:s.prices[st.ticker],frozen:!!s.frozen[st.ticker]})),marketMode:s.mode,purchases:e.purchases.map(p=>({id:p.id,type:p.type,title:p.title,tier:p.tier,price:p.price,boughtAt:p.boughtAt,status:p.status,mediaType:p.mediaType}))}})}catch{}}
+async function pushSnapshot(){try{const s=marketTick(),e=entState();await worldApi("world_snapshot_put",{snapshot:{at:Date.now(),cash:core.bankSpendable(),stocks:STOCKS.map(st=>({ticker:st.ticker,name:st.name,price:s.prices[st.ticker],frozen:!!s.frozen[st.ticker]})),marketMode:s.mode,entertainmentAudit:{ledger:(core.bankLedger?.()||[]).filter(x=>x.kind==="entertainment-ticket").slice(0,50).map(x=>({id:x.id,at:x.at,amount:x.amount,description:x.description,balanceAfter:x.balanceAfter})),ticketCount:e.purchases.length},purchases:e.purchases.map(p=>({id:p.id,type:p.type,title:p.title,tier:p.tier,price:p.price,boughtAt:p.boughtAt,status:p.status,mediaType:p.mediaType,ledgerId:p.ledgerId||null,walletRemaining:p.walletRemaining??null}))}})}catch{}await syncEntertainmentPurchases()}
 async function syncWorld(){
  try{
   const cmds=await getWorldQueue(),ids=[];
